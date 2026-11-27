@@ -1,0 +1,8 @@
+# 运行 macAndroidToolBox 本体不需要任何第三方依赖（仅依赖 Python 自带的 tkinter）。
+# 以下为可选组件：
+
+# 打包为 .app 时需要
+# pyinstaller>=6.3
+
+# 使用 EDL(9008) 功能时需要（同时需要 brew install libusb）
+# edl>=3.52

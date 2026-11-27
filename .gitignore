@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# PyInstaller 中间产物（build/ 下的 spec 与脚本本身要保留）
+build/macAndroidToolBox/
+build/*.pkg
+build/*.log
+build/icon.iconset/
+build/icon.icns
+build/work/
+
+# 打包产物
+dist/
+*.dmg
+*.zip
+
+# 系统 / 编辑器
+.DS_Store
+.idea/
+.vscode/
