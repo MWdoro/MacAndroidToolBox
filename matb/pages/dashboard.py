@@ -209,9 +209,10 @@ class DashboardPage(BasePage):
     def on_snapshot(self, snap: Snapshot) -> None:
         rows = []
         for dev in snap.adb:
-            state = "已授权" if dev.state == "device" else (
-                "未授权" if dev.state == "unauthorized" else dev.state)
-            tag = "" if dev.state == "device" else "bad"
+            state = {"device": "已授权", "unauthorized": "未授权", "offline": "离线",
+                     "sideload": "Sideload", "recovery": "Recovery",
+                     "bootloader": "Bootloader"}.get(dev.state, dev.state)
+            tag = "" if dev.state in ("device", "sideload", "recovery") else "bad"
             rows.append(((dev.serial, state, (dev.model or "—").replace("_", " "),
                           dev.android or "—"), tag))
         self.table.set_rows(rows)

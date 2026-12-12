@@ -10,7 +10,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-VERSION="1.2.2"
+VERSION="1.2.3"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
     echo "✗ 该脚本需要在 macOS 上运行（PyInstaller 不能跨平台打包 .app）。"

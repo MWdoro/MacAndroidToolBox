@@ -122,6 +122,7 @@ class AdbPage(BasePage):
         self._build_power()
         self._build_apps()
         self._build_files()
+        self._build_sideload()
         self._build_wireless()
         self._build_shell()
 
@@ -287,6 +288,99 @@ class AdbPage(BasePage):
                   font=FONT["mono_sm"]).pack(side="left", fill="x", expand=True)
         hint(card.body, "截图保存为 PNG；录屏最长 180 秒，停止后自动拉取到本地。",
              color="muted").pack(fill="x", pady=(8, 0))
+
+    # ---------------------------------------------------------- Sideload
+    def _build_sideload(self) -> None:
+        card = self.card("Sideload 刷入",
+                         "在 Recovery 里通过 ADB 侧载 OTA 包或整包固件，不依赖系统是否可启动")
+        row = tk.Frame(card.body, bg=C["card"])
+        row.pack(fill="x")
+        Btn(row, "选择 ZIP 并刷入…", self.sideload_zip,
+            variant="primary").pack(side="left")
+        Btn(row, "重启到 Recovery", lambda: self._reboot("recovery"),
+            variant="outline").pack(side="left", padx=(8, 0))
+        Btn(row, "查看步骤", self._sideload_help,
+            variant="ghost").pack(side="left", padx=(8, 0))
+
+        self.sideload_hint = hint(card.body, "", color="muted")
+        self.sideload_hint.pack(fill="x", pady=(10, 0))
+        self._sideload_idle_text()
+
+    def _sideload_idle_text(self) -> None:
+        self.sideload_hint.configure(
+            text="步骤：进入 Recovery → Apply update from ADB → 屏幕出现 "
+                 "“Now send the package…” → 点左侧按钮选择 zip。",
+            fg=C["muted"])
+
+    def _sideload_help(self) -> None:
+        self.app.alert(
+            "Sideload 使用方法",
+            "1. 手机关机，按住 电源 + 音量加 进入 Recovery（部分机型为 电源 + 音量减）；\n"
+            "2. 用音量键选择 Apply update from ADB（Android 9 以后在 Apply update → "
+            "Apply from ADB），电源键确认；\n"
+            "3. 屏幕底部出现 “Now send the package you want to apply…” 时，"
+            "回到本页选择 zip；\n"
+            "4. 传输期间不要拔线、不要锁屏，完成后设备会自动重启。")
+
+    def sideload_zip(self) -> None:
+        if not self.app.tools.adb.ok:
+            self.app.toast("未找到 adb，请在“设置”中指定路径", "danger")
+            return
+        path = filedialog.askopenfilename(
+            parent=self, title="选择要 sideload 的 ZIP 包",
+            initialdir=self.app.cfg.get("last_dir"),
+            filetypes=[("OTA / 固件包", "*.zip"), ("所有文件", "*.*")])
+        if not path:
+            return
+        self.app.cfg.set("last_dir", os.path.dirname(path))
+        try:
+            size = os.path.getsize(path) / (1024 * 1024)
+        except OSError:
+            self.app.toast("无法读取该文件", "danger")
+            return
+
+        serial = self._sideload_serial()
+        in_mode = any(d.state == "sideload" for d in self.app.snapshot.adb)
+        detail = f"adb -s {serial} sideload {os.path.basename(path)}" if serial \
+            else f"adb sideload {os.path.basename(path)}"
+        if not in_mode:
+            detail += "\n\n注意：当前没有检测到处于 sideload 模式的设备。"
+        if not self.app.confirm(
+                "确认 Sideload",
+                f"将把 {os.path.basename(path)}（{size:.0f} MB）推送到设备并立即安装。"
+                "过程中请勿拔线或锁屏。",
+                detail, "开始刷入"):
+            return
+
+        self.app.console.log(
+            f"Sideload：{os.path.basename(path)} · {size:.1f} MB"
+            f"{' · ' + serial if serial else ''}", "dim")
+        self.app.adb(["sideload", path], serial=serial, on_done=self._sideload_done)
+
+    def _sideload_serial(self) -> str | None:
+        for dev in self.app.snapshot.adb:
+            if dev.state == "sideload":
+                return dev.serial
+        return self.app.selected.get("adb") or (
+            self.app.snapshot.adb[0].serial if self.app.snapshot.adb else None)
+
+    def _sideload_done(self, code: int, output: str) -> None:
+        low = output.lower()
+        if code == 0 or "total xfer" in low:
+            self.app.toast("Sideload 完成，设备将自动重启", "ok")
+            self.app.console.log("Sideload 成功：安装完成后设备会自行重启。", "ok")
+            self.app.after(1500, self.app.refresh_devices)
+            return
+        if "signature" in low or "verification" in low:
+            reason = "签名校验失败：包与机型不匹配，或该包需要先关闭签名校验"
+        elif "no devices" in low or "not found" in low or "device offline" in low:
+            reason = "未找到处于 sideload 模式的设备，请确认屏幕停在 “Now send the package…”"
+        elif "closed" in low or "failed to read command" in low:
+            reason = "连接中断：设备可能已退出 sideload 界面，或数据线接触不良"
+        else:
+            reason = "Sideload 未成功，请查看下方控制台输出"
+        self.app.toast(reason, "danger")
+        self.app.console.log(f"Sideload 失败：{reason}", "err")
 
     def push_file(self) -> None:
         serial = self.app.require_serial()
@@ -523,12 +617,22 @@ class AdbPage(BasePage):
     def on_snapshot(self, snap: Snapshot) -> None:
         rows = []
         for dev in snap.adb:
-            state = {"device": "已授权", "unauthorized": "未授权",
-                     "offline": "离线"}.get(dev.state, dev.state)
-            tag = "" if dev.state == "device" else "bad"
+            state = {"device": "已授权", "unauthorized": "未授权", "offline": "离线",
+                     "sideload": "Sideload", "recovery": "Recovery",
+                     "bootloader": "Bootloader"}.get(dev.state, dev.state)
+            tag = "" if dev.state in ("device", "sideload", "recovery") else "bad"
             rows.append(((dev.serial, state, (dev.model or "—").replace("_", " "),
                           dev.android or "—"), tag))
         self.table.set_rows(rows)
+
+        sd = next((d for d in snap.adb if d.state == "sideload"), None)
+        if getattr(self, "sideload_hint", None) is not None:
+            if sd is not None:
+                self.sideload_hint.configure(
+                    text=f"Sideload 模式就绪：{sd.serial} · 选择 zip 即可开始推送。",
+                    fg=C["accent"])
+            else:
+                self._sideload_idle_text()
         if not snap.adb:
             self.dev_hint.configure(text="尚未检测到设备。请连接数据线并在手机上允许 USB 调试。",
                                     fg=C["muted"])

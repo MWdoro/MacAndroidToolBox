@@ -7,7 +7,7 @@ import os
 import sys
 
 APP_NAME = "macAndroidToolBox"
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 BUNDLE_ID = "com.matb.macandroidtoolbox"
 
 DEFAULTS = {

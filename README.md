@@ -17,7 +17,7 @@
 | 模块 | 能力 |
 | --- | --- |
 | **概览** | 工具链就绪状态、设备概况、快捷操作入口、首次使用清单 |
-| **ADB 调试** | 设备列表与目标选择；重启到系统 / Recovery / Bootloader / Fastbootd / EDL / 关机；APK 批量安装、卸载、停用、启用、清除数据、列出第三方应用；文件推送与拉取、截图、录屏；无线调试（`tcpip 5555`、`connect`、`pair`）；Shell 命令与常用命令快捷按钮；实时 `logcat` |
+| **ADB 调试** | 设备列表与目标选择；重启到系统 / Recovery / Bootloader / Fastbootd / EDL / 关机；APK 批量安装、卸载、停用、启用、清除数据、列出第三方应用；**Recovery Sideload 刷入**（识别 `sideload` 状态、失败原因归类）；文件推送与拉取、截图、录屏；无线调试（`tcpip 5555`、`connect`、`pair`）；Shell 命令与常用命令快捷按钮；实时 `logcat` |
 | **Fastboot 刷写** | 设备检测；分区刷写（支持 `--slot a/b/all`）、临时启动 `boot`、镜像头校验；目录批量刷写（按文件名自动匹配分区，执行前列出计划）；擦除分区、`-w` 清数据；`flashing unlock/lock`；槽位读取与切换、`getvar all` |
 | **EDL 深度刷写** | 9008 端口自动扫描（`system_profiler`）、Firehose loader 选择、存储类型；**持久会话**（常驻 `edl server` 复用同一条 Firehose 连接，连接后自动读 GPT，读/写/擦/重置不再重复握手）；`printgpt`、读分区、写分区、擦分区、`reset`；自定义 `edl` 参数 |
 | **设置** | **界面主题（暗色 / 亮色，即时切换并记忆）**、adb / fastboot / edl 路径指定与自动探测、设备刷新间隔、危险操作二次确认开关、诊断信息复制、配置与日志目录 |
@@ -33,6 +33,23 @@
 <img src="docs/about.png" width="620"/>
 
 ---
+
+## Recovery Sideload
+
+系统起不来、只能进 Recovery 时，用它把 OTA 整包或官方固件推送到设备并立即安装。
+
+<img src="docs/sideload.png" width="720"/>
+
+1. 手机关机，按住 **电源 + 音量加** 进入 Recovery（部分机型是 电源 + 音量减）；
+2. 选择 **Apply update from ADB**（Android 9 以后在 `Apply update → Apply from ADB`）；
+3. 屏幕出现 `Now send the package you want to apply…` 后，在 ADB 页点「选择 ZIP 并刷入…」；
+4. 传输期间不要拔线、不要锁屏，完成后设备自动重启。
+
+实现细节：
+
+- 设备处于 sideload 时，`adb devices` 的状态是 `sideload`；表格会显示该状态（不标红），Sideload 卡片同步提示「已就绪」；
+- 优先把命令发给 `sideload` 状态的设备，避免与同时在线的普通设备冲突；
+- 失败时按输出归类原因（签名校验失败 / 设备已退出 sideload / 连接中断），同时在 toast 与控制台提示。
 
 ## 界面与主题
 
@@ -75,13 +92,19 @@ brew install android-platform-tools
 brew install python-tk
 ```
 
-EDL 功能另需：
+EDL 功能另需（**注意**：PyPI 上的 `edl` 是另一个同名库——一个 EDL 文本阅读器，装错会导致 `edl` 命令存在但不能刷机）：
 
 ```bash
-brew install libusb          # macOS 上访问 9008 端口
-pip3 install edl             # bkerler 的 Qualcomm 刷写客户端
-edl --version                # 验证
+brew install libusb                    # macOS 上访问 9008 端口
+git clone https://github.com/bkerler/edl.git ~/.edl
+cd ~/.edl && git submodule update --init --recursive
+python3 -m venv ~/.edl-venv            # Homebrew Python 禁止全局 pip
+~/.edl-venv/bin/pip install -r ~/.edl/requirements.txt
+~/.edl-venv/bin/pip install ~/.edl
+~/.edl-venv/bin/edl --help             # 验证
 ```
+
+装好后在「设置 → 工具路径」把 `edl` 指向 `~/.edl-venv/bin/edl`。EDL 页面也会显示检测到的路径与版本；如果指向了错误的同名包，会在工具链行给出警告而不是显示「就绪」。
 
 ---
 
@@ -105,7 +128,7 @@ python3 macAndroidToolBox.py
 
 ```bash
 ./build/build_app.sh          # 生成 dist/macAndroidToolBox.app
-./build/build_app.sh --dmg    # 顺便生成 dist/macAndroidToolBox-1.2.2.dmg
+./build/build_app.sh --dmg    # 顺便生成 dist/macAndroidToolBox-1.2.3.dmg
 open dist/macAndroidToolBox.app
 ```
 

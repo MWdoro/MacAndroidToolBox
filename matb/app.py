@@ -465,6 +465,11 @@ class App(tk.Tk):
         from .widgets import Confirm
         return Confirm.ask(self, title, message, detail, confirm_text)
 
+    def alert(self, title: str, message: str, detail: str | None = None) -> None:
+        """纯提示（无确认语义），用于展示操作步骤等。"""
+        from .widgets import Confirm
+        Confirm.notice(self, title, message, detail)
+
     def pick_file(self, title: str, filetypes, initialdir: str | None = None) -> str:
         from tkinter import filedialog
         path = filedialog.askopenfilename(

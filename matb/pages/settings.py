@@ -189,7 +189,8 @@ class SettingsPage(BasePage):
             f"Tk：{self.tk.call('info', 'patchlevel')}",
             f"adb：{tools.adb.path or '未找到'} ({tools.adb.version or '-'})",
             f"fastboot：{tools.fastboot.path or '未找到'} ({tools.fastboot.version or '-'})",
-            f"edl：{tools.edl.path or '未找到'} ({tools.edl.version or '-'})",
+            f"edl：{tools.edl.path or '未找到'} ({tools.edl.version or '-'})"
+            + (f" ⚠ {tools.edl.issue}" if tools.edl.issue else ""),
             f"配置：{CONFIG_PATH}",
         ]
         text = "\n".join(lines)

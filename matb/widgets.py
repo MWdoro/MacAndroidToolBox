@@ -896,7 +896,8 @@ class Confirm(tk.Toplevel):
     """模态确认框，用于危险操作。"""
 
     def __init__(self, parent, title: str, message: str, detail: str | None = None,
-                 confirm_text: str = "确认执行", danger: bool = True):
+                 confirm_text: str = "确认执行", danger: bool = True,
+                 only_ok: bool = False):
         super().__init__(parent, bg=C["bg"])
         self.result = False
         self.title(title)
@@ -934,7 +935,8 @@ class Confirm(tk.Toplevel):
         ok = Btn(btns, confirm_text, self._ok,
                  variant="danger" if danger else "primary")
         ok.pack(side="right")
-        Btn(btns, "取消", self._cancel, variant="ghost").pack(side="right", padx=(0, 8))
+        if not only_ok:
+            Btn(btns, "取消", self._cancel, variant="ghost").pack(side="right", padx=(0, 8))
 
         self.bind("<Escape>", lambda e: self._cancel())
         self.bind("<Return>", lambda e: self._ok())
@@ -971,3 +973,10 @@ class Confirm(tk.Toplevel):
         dlg = cls(parent, title, message, detail, confirm_text, danger)
         parent.wait_window(dlg)
         return dlg.result
+
+    @classmethod
+    def notice(cls, parent, title: str, message: str, detail: str | None = None,
+               ok_text: str = "知道了") -> None:
+        """信息提示框：只有一个按钮，不返回结果。"""
+        dlg = cls(parent, title, message, detail, ok_text, danger=False, only_ok=True)
+        parent.wait_window(dlg)

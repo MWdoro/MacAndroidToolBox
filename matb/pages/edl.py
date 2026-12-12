@@ -66,6 +66,9 @@ class EdlPage(BasePage):
         Btn(row, "如何进入 EDL", self._show_enter_help, variant="ghost", size="sm").pack(
             side="left", padx=(8, 0))
 
+        self.tool_hint = hint(card.body, "")
+        self.tool_hint.pack(fill="x", pady=(8, 0))
+
     def _pick_loader(self) -> None:
         path = self.app.pick_file(
             "选择 Firehose loader",
@@ -77,14 +80,12 @@ class EdlPage(BasePage):
         self.app.refresh_devices()
 
     def _show_enter_help(self) -> None:
-        from ..widgets import Confirm
-        Confirm.ask(
-            self.app, "进入 EDL (9008) 的常见方式",
+        self.app.alert(
+            "进入 EDL (9008) 的常见方式",
             "1. 已开启 ADB：在 ADB 页点击“重启到 EDL (9008)”，或执行 adb reboot edl。\n"
             "2. 关机后按住音量上+音量下再插入 USB（多数高通机型）。\n"
             "3. 部分机型需要短接主板测试点或使用深度刷机线。\n\n"
-            "进入后设备管理器 / 系统信息中会出现 QDLoader 9008 端口，屏幕保持黑屏。",
-            confirm_text="知道了", danger=False)
+            "进入后设备管理器 / 系统信息中会出现 QDLoader 9008 端口，屏幕保持黑屏。")
 
     # ---------------------------------------------------------- 持久会话
     def _build_session(self) -> None:
@@ -369,9 +370,12 @@ class EdlPage(BasePage):
         card = self.card("工具与驱动准备", "macOS 上使用 libusb 直接访问 9008 端口")
         steps = [
             ("安装 libusb", "brew install libusb"),
-            ("安装 edl 客户端", "pip3 install edl"),
-            ("准备 loader", "从官方固件包中提取 prog_firehose_ddr.elf（或 .mbn）"),
-            ("验证安装", "edl --version"),
+            ("获取 edl 源码", "git clone https://github.com/bkerler/edl.git ~/.edl"),
+            ("拉取 loader", "cd ~/.edl && git submodule update --init --recursive"),
+            ("创建虚拟环境", "python3 -m venv ~/.edl-venv"),
+            ("安装依赖", "~/.edl-venv/bin/pip install -r ~/.edl/requirements.txt"),
+            ("安装命令", "~/.edl-venv/bin/pip install ~/.edl"),
+            ("验证安装", "~/.edl-venv/bin/edl --help"),
         ]
         for title, cmd in steps:
             row = tk.Frame(card.body, bg=C["card"])
@@ -384,9 +388,13 @@ class EdlPage(BasePage):
                 side="left", padx=8, pady=4)
             Btn(row, "复制", lambda c=cmd: self._copy(c), variant="ghost", size="sm").pack(
                 side="left", padx=(6, 0))
+        hint(card.body, "装好后在“设置 → 工具路径”里把 edl 指向 ~/.edl-venv/bin/edl。"
+                        "PyPI 上的 edl 是另一个同名库（EDL 阅读器），不能用于 9008；"
+                        "macOS 的 Homebrew Python 禁止全局 pip 安装，所以用 venv。",
+             color="muted").pack(fill="x", pady=(10, 0))
         hint(card.body, "若 edl 报错 “no devices found”，请确认设备确实处于 9008 模式，"
                         "并检查 USB 线材与端口；Linux 下还需要配置 udev 规则。",
-             color="muted").pack(fill="x", pady=(10, 0))
+             color="muted").pack(fill="x", pady=(4, 0))
 
     def _copy(self, text: str) -> None:
         self.app.clipboard_clear()
@@ -415,7 +423,15 @@ class EdlPage(BasePage):
             self.dev_hint.configure(text="未检测到 Qualcomm 9008 端口。", fg=C["muted"])
 
         tool = self.app.tools.edl
-        if tool.ok:
+        if tool.ok and not tool.issue:
             self.tool_pill.set("edl 就绪", "ok")
+            self.tool_hint.configure(
+                text=f"{tool.path} · {tool.version or '版本未知'}", fg=C["muted"])
+        elif tool.ok:
+            self.tool_pill.set("edl 异常", "warn")
+            self.tool_hint.configure(text=f"⚠ {tool.issue}", fg=C["warn"])
         else:
             self.tool_pill.set("edl 未安装", "err")
+            self.tool_hint.configure(
+                text="未找到 edl：按下方步骤安装后，在“设置 → 工具路径”里指定 "
+                     "~/.edl-venv/bin/edl", fg=C["muted"])

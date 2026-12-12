@@ -125,6 +125,7 @@ class Tool:
     path: str | None = None
     version: str = ""
     note: str = ""
+    issue: str = ""
 
     @property
     def ok(self) -> bool:
@@ -152,14 +153,34 @@ class ToolChain:
         self.adb = self._resolve("adb", adb_path, version_args=("--version",))
         self.fastboot = self._resolve("fastboot", fastboot_path, version_args=("--version",))
         self.edl = self._resolve("edl", edl_path, version_args=("--version",))
+        if self.edl.ok:
+            self.edl.issue = self._check_edl(self.edl.argv())
         if not self.edl.ok and not is_frozen():
             try:
                 import importlib.util
                 if importlib.util.find_spec("edl") is not None:
-                    self.edl = Tool("edl", sys.executable, self._version(
-                        [sys.executable, "-m", "edl"], ("--version",)), "python-module")
+                    argv = [sys.executable, "-m", "edl"]
+                    if not self._check_edl(argv):
+                        self.edl = Tool("edl", sys.executable,
+                                        self._version(argv, ("--version",)), "python-module")
             except Exception:
                 pass
+
+    # bkerler/edl 的 CLI 帮助里必然出现这些词；PyPI 上的 edl 只是同名阅读库
+    EDL_SIGNATURES = ("sahara", "firehose", "printgpt", "qualcomm")
+
+    @classmethod
+    def _check_edl(cls, prefix: Sequence[str]) -> str:
+        """确认 edl 是 Qualcomm 客户端，返回问题描述（空串表示正常）。"""
+        _, out = query(list(prefix) + ["--help"], timeout=8)
+        low = out.lower()
+        if any(sig in low for sig in cls.EDL_SIGNATURES):
+            return ""
+        if "cannot be directly executed" in low or "no module named" in low:
+            return "这个 edl 无法作为命令行程序运行"
+        if "edl reading" in low or "simple edl" in low:
+            return "安装的是 PyPI 同名包（EDL 阅读库），不是 Qualcomm EDL 客户端"
+        return "未识别为 bkerler/edl 客户端，命令可能不被支持"
 
     def _resolve(self, name: str, custom: str, version_args: tuple[str, ...]) -> Tool:
         path = find_tool(name, custom)
